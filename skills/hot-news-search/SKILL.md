@@ -46,9 +46,9 @@ python3 ${SKILL_DIR}/scripts/fetch_news.py "<关键词>" --limit 15 --since-days
 | `baidu` | HTML 爬虫（stdlib HTMLParser） | 中文新闻 | 触发反爬 | **只有标题+URL**，无 summary/作者 |
 | `ai_blog` | OpenAI/Google AI/HF/DeepMind RSS 聚合 | AI 厂官方公告 | 全 feed 都挂 | 标题+description；按关键词字面过滤 |
 | `ai_news_zh` | 量子位/36氪 RSS 聚合 | 中文 AI 媒体 | 全 feed 都挂 | 同上 |
-| `twitter` | twitterapi.io | 实时声量 | 无 `TWITTER_API_KEY` | 全字段 + 互动 + 作者 verified/followers |
+| `twitter` | X 高级搜索 | 实时声量 | 无搜索密钥 | 全字段 + 互动 + 作者 verified/followers |
 
-`twitter` 复用项目 `TWITTER_API_KEY` env，没配自动跳过（输出 `skipped` 字段说明）。
+`twitter` 优先用 `BLIPBIRD_API_KEY`，每个关键词最多请求 Top 和 Latest 各一页。按过滤去重前的返回量计费，成功请求有最低费用。旧变量 `TWITTER_API_KEY` 和 `TWITTERAPI_IO_KEY` 仅用于已停服的旧接口。未配置任何密钥时自动跳过，见 `skipped`。
 
 ### 参数
 
@@ -247,4 +247,4 @@ low 的全部塞进"## 边缘提及"，每条一行}
 - weibo 没数据是正常 —— 只返回**上了热搜**的话题
 - sogou/baidu 偶发返回 0 是反爬，重跑一次或换关键词
 - `fetched_at` 是 UTC ISO 8601，写速报转本地时区
-- Twitter：`export TWITTER_API_KEY=...`（用 twitterapi.io 的 key，不是 X 官方 API；同项目 env）
+- Twitter：在运行脚本的 shell 中单独设置 `BLIPBIRD_API_KEY`，请勿复用旧密钥。
