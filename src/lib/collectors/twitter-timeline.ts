@@ -1,60 +1,15 @@
 import type { RawTopic } from "@/types";
-import { twitterLimiter } from "@/lib/rate-limiter";
-import {
-  buildTweetRawContent,
-  cleanTweetText,
-  type TwitterMedia,
-} from "./twitter-media";
+import { buildTweetRawContent, cleanTweetText } from "./twitter-media";
+import { fetchTweets, twitterConfig } from "./twitter-search";
 
-const TWITTER_API_BASE = "https://api.twitterapi.io";
-
-interface TweetAuthor {
-  userName?: string;
-  name?: string;
-  followers?: number;
-  isBlueVerified?: boolean;
-}
-
-interface Tweet {
-  id: string;
-  url?: string;
-  text: string;
-  retweetCount?: number;
-  replyCount?: number;
-  likeCount?: number;
-  viewCount?: number;
-  createdAt?: string;
-  author?: TweetAuthor;
-  extendedEntities?: { media?: TwitterMedia[] };
-}
-
-/**
- * 拉取指定 Twitter 用户的最新推文（账号订阅模式）。
- * 用 advanced_search 的 from: 限定符——twitterapi.io 的 last_tweets endpoint 不一定可用，
- * 而 from:handle 是 Twitter Search 原生支持的语法，更通用。
- */
+/** 用 from: 限定账号，沿用关键词采集的搜索接口和限速器。 */
 export async function collectTwitterTimeline(handle: string): Promise<RawTopic[]> {
-  const apiKey = process.env.TWITTER_API_KEY;
-  if (!apiKey) return [];
+  const config = twitterConfig();
+  if (!config) return [];
 
   try {
-    const tweets = await twitterLimiter.schedule<Tweet[]>(async () => {
-      const query = `from:${handle} -filter:replies -filter:retweets`;
-      const params = new URLSearchParams({ query, queryType: "Latest" });
-      const res = await fetch(
-        `${TWITTER_API_BASE}/twitter/tweet/advanced_search?${params}`,
-        {
-          headers: { "X-API-Key": apiKey },
-          signal: AbortSignal.timeout(15000),
-        }
-      );
-      if (!res.ok) {
-        console.error(`[TwitterTimeline] API ${res.status} for @${handle}`);
-        return [];
-      }
-      const data = await res.json();
-      return data.tweets ?? [];
-    });
+    const query = `from:${handle} -filter:replies -filter:retweets`;
+    const tweets = await fetchTweets(config, query, "Latest");
 
     return tweets
       .slice(0, 20)

@@ -18,7 +18,7 @@ Sources (no key needed):
   - ai_news_zh  : 量子位 / 36氪 中文 AI 媒体聚合
 
 Sources (optional, gracefully skipped if env not set):
-  - twitter     : twitterapi.io ($TWITTER_API_KEY)
+  - twitter     : advanced search ($BLIPBIRD_API_KEY or legacy $TWITTER_API_KEY)
 
 Output: JSON on stdout. See SKILL.md.
 
@@ -56,9 +56,12 @@ NS = {
 
 def _http_get(url: str, headers: dict | None = None) -> bytes:
     h = {"User-Agent": UA_DEFAULT, "Accept": "*/*"}
-    if headers:
-        h.update(headers)
     req = urllib.request.Request(url, headers=h)
+    for name, value in (headers or {}).items():
+        if name.lower() == "x-api-key":
+            req.add_unredirected_header(name, value)
+        else:
+            req.add_header(name, value)
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
         return resp.read()
 
@@ -555,10 +558,18 @@ def fetch_ai_news_zh(keyword: str, limit: int) -> list[dict]:
 
 
 # ============================================================
-# 12. Twitter via twitterapi.io (optional)
+# 12. Twitter advanced search (optional)
 # ============================================================
+def _twitter_config() -> tuple[str, str]:
+    key = os.environ.get("BLIPBIRD_API_KEY", "").strip()
+    if key:
+        return "https://api.blipbird.com", key
+    legacy = os.environ.get("TWITTER_API_KEY", "").strip() or os.environ.get("TWITTERAPI_IO_KEY", "").strip()
+    return "https://api.twitterapi.io", legacy
+
+
 def fetch_twitter(keyword: str, limit: int) -> list[dict]:
-    api_key = os.environ.get("TWITTER_API_KEY") or os.environ.get("TWITTERAPI_IO_KEY")
+    base, api_key = _twitter_config()
     if not api_key:
         return []
     phrase = keyword if '"' in keyword else f'"{keyword}"'
@@ -567,9 +578,13 @@ def fetch_twitter(keyword: str, limit: int) -> list[dict]:
     out: list[dict] = []
     for qt in ("Top", "Latest"):
         params = urllib.parse.urlencode({"query": query, "queryType": qt})
-        url = f"https://api.twitterapi.io/twitter/tweet/advanced_search?{params}"
+        url = f"{base}/twitter/tweet/advanced_search?{params}"
         data = json.loads(_http_get(url, headers={"X-API-Key": api_key}).decode("utf-8"))
-        for t in (data.get("tweets") or []):
+        if not isinstance(data, dict) or data.get("status") == "error" or not isinstance(data.get("tweets"), list):
+            raise ValueError(f"Twitter search failed ({qt})")
+        for t in data["tweets"]:
+            if not isinstance(t, dict) or not isinstance(t.get("text"), str):
+                continue
             tid = t.get("id")
             if not tid or tid in seen:
                 continue
@@ -650,8 +665,8 @@ def main() -> int:
     skipped: list[dict] = []
     sources: list[str] = []
     for s in requested:
-        if s == "twitter" and not (os.environ.get("TWITTER_API_KEY") or os.environ.get("TWITTERAPI_IO_KEY")):
-            skipped.append({"source": s, "reason": "TWITTER_API_KEY not set"})
+        if s == "twitter" and not _twitter_config()[1]:
+            skipped.append({"source": s, "reason": "Twitter search key not set"})
             continue
         sources.append(s)
 

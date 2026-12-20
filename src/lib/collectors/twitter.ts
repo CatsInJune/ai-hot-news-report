@@ -1,55 +1,6 @@
 import type { RawTopic } from "@/types";
-import { twitterLimiter } from "@/lib/rate-limiter";
-import {
-  buildTweetRawContent,
-  cleanTweetText,
-  type TwitterMedia,
-} from "./twitter-media";
-
-const TWITTER_API_BASE = "https://api.twitterapi.io";
-
-interface TweetAuthor {
-  userName?: string;
-  name?: string;
-  followers?: number;
-  isBlueVerified?: boolean;
-}
-
-interface Tweet {
-  id: string;
-  url?: string;
-  text: string;
-  retweetCount?: number;
-  replyCount?: number;
-  likeCount?: number;
-  viewCount?: number;
-  createdAt?: string;
-  author?: TweetAuthor;
-  extendedEntities?: { media?: TwitterMedia[] };
-}
-
-async function fetchTweets(
-  apiKey: string,
-  query: string,
-  queryType: "Top" | "Latest"
-): Promise<Tweet[]> {
-  return twitterLimiter.schedule(async () => {
-    const params = new URLSearchParams({ query, queryType });
-    const res = await fetch(
-      `${TWITTER_API_BASE}/twitter/tweet/advanced_search?${params}`,
-      {
-        headers: { "X-API-Key": apiKey },
-        signal: AbortSignal.timeout(15000),
-      }
-    );
-    if (!res.ok) {
-      console.error(`[Twitter] API ${res.status} (${queryType})`);
-      return [];
-    }
-    const data = await res.json();
-    return data.tweets ?? [];
-  });
-}
+import { buildTweetRawContent, cleanTweetText } from "./twitter-media";
+import { fetchTweets, twitterConfig, type Tweet } from "./twitter-search";
 
 // 复合质量判定：高互动单条放行 / 优质作者 + 轻量互动放行 / 其他丢弃
 function isQualityTweet(t: Tweet): boolean {
@@ -77,9 +28,9 @@ function engagement(t: Tweet): number {
 }
 
 export async function collectTwitter(keyword: string): Promise<RawTopic[]> {
-  const apiKey = process.env.TWITTER_API_KEY;
-  if (!apiKey) {
-    console.log("[Twitter] 未配置 TWITTER_API_KEY，跳过");
+  const config = twitterConfig();
+  if (!config) {
+    console.log("[Twitter] 未配置 Twitter 搜索密钥，跳过");
     return [];
   }
 
@@ -89,8 +40,8 @@ export async function collectTwitter(keyword: string): Promise<RawTopic[]> {
     const query = `${phrase} -filter:replies -filter:retweets`;
 
     const [top, latest] = await Promise.all([
-      fetchTweets(apiKey, query, "Top"),
-      fetchTweets(apiKey, query, "Latest"),
+      fetchTweets(config, query, "Top"),
+      fetchTweets(config, query, "Latest"),
     ]);
 
     // 按 id 去重，Top 优先保留

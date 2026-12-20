@@ -61,8 +61,8 @@ DATABASE_URL="postgresql://postgres:postgres@localhost:5433/ai_hot_news"
 **Full feature set** also wants:
 
 ```bash
-# Twitter collector (via twitterapi.io)
-TWITTER_API_KEY="xxx"
+# Optional paid X search (keyword and account collectors)
+BLIPBIRD_API_KEY=""
 
 # Article extraction (without it you only get RSS snippets)
 FIRECRAWL_API_KEY="fc-xxx"
@@ -189,7 +189,8 @@ Vercel only serves the Next.js app + a thin `/api/collect` that **dispatches** t
 2. **GitHub Actions secrets** — copy the runner's env vars into the repo's `Settings → Secrets and variables → Actions`. At minimum:
    - `DATABASE_URL` (must point to the **same** Postgres Vercel uses)
    - `DEEPSEEK_API_KEY` (or `OPENROUTER_API_KEY`)
-   - Optional: `TWITTER_API_KEY`, `FIRECRAWL_API_KEY`, SMTP block, `NOTIFICATION_EMAIL`, `WECHAT_WEBHOOK_URL`
+   - For optional X search, set a separate `BLIPBIRD_API_KEY` secret and add `BLIPBIRD_API_KEY: ${{ secrets.BLIPBIRD_API_KEY }}` to the collection step’s `env` in your workflow. Setting it on Vercel alone has no effect.
+   - Optional: `FIRECRAWL_API_KEY`, SMTP block, `NOTIFICATION_EMAIL`, `WECHAT_WEBHOOK_URL`
 3. **cron-job.org** — register a free account, create a job:
    - URL: `https://<your-vercel-domain>/api/collect`
    - Method: `POST`
@@ -266,7 +267,7 @@ Think of it as: "the collector + analyzer of this project, repackaged as somethi
 
 - **What it encapsulates**: the same 11 public sources the production collector uses (Twitter / HN / Reddit / arXiv / Bing / Google / Baidu / Sogou / Weibo / Bilibili / AI blogs / Chinese AI media), plus the project's 6-dimension scoring spec (relevance / importance / spam / …), exposed as a 4-step deterministic pipeline (fetch → score → filter → write).
 - **What an agent gets**: invoke it with a keyword, get back a TopicCard-styled Markdown briefing. Typical triggers: "what's new with Sora 2 lately", "make me a DeepSeek V4 briefing", "round up GPT-5 Bilibili videos + arxiv papers".
-- **Portability**: the fetcher (`scripts/fetch_news.py`) is **pure Python stdlib, zero deps**, so any host that can shell out to `python3` can use it. It reads `TWITTER_API_KEY` from the env (skipped if unset), no project DB / Next.js runtime required.
+- **Portability**: the fetcher (`scripts/fetch_news.py`) is **pure Python stdlib, zero deps**, so any host that can shell out to `python3` can use it. It reads `BLIPBIRD_API_KEY` or the legacy Twitter key from the shell (skips X when neither is set), no project DB / Next.js runtime required.
 
 Use it as both a reusable tool **and** a reference for how to repackage a project's core capability into a portable skill. Full spec: [`skills/hot-news-search/SKILL.md`](skills/hot-news-search/SKILL.md).
 
@@ -304,7 +305,8 @@ npm run collect
 | `DEEPSEEK_API_KEY` | ⭐ | DeepSeek direct API, preferred over OpenRouter |
 | `OPENROUTER_API_KEY` | ⭐ | Fallback when DeepSeek is unset |
 | `DATABASE_URL` | ✅ | PostgreSQL connection string (local Docker, Vercel Postgres, Neon, etc.) |
-| `TWITTER_API_KEY` | | twitterapi.io; collector skipped without it |
+| `BLIPBIRD_API_KEY` | | Opt in to paid X search. Takes precedence over the legacy key. Each keyword requests Top and Latest, each subscription requests Latest once. Only first pages are fetched. Billing is based on returned posts before filtering or deduplication, with a minimum per successful page. |
+| `TWITTER_API_KEY` | | Legacy TwitterAPI.io only (discontinued). Remove both keys to skip X. |
 | `FIRECRAWL_API_KEY` | | Deep article extraction; only RSS snippets without it |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | | Email channel |
 | `NOTIFICATION_EMAIL` | | Recipient |
